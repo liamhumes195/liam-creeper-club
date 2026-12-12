@@ -1,20 +1,28 @@
+'use strict';
+
 const express = require('express');
-const path = require('path');
-const app = express();
-const port = process.env.PORT || 3000;
+const path = require('node:path');
+const { createGate, loadGateConfig } = require('./lib/recaptcha-gate');
 
-// Serve static files from the current directory
-app.use(express.static(__dirname));
+function createApp({ gateConfig = loadGateConfig(), fetchAssessment, now } = {}) {
+    const app = express();
+    app.disable('x-powered-by');
 
-// Route for the main page
-app.get('/', (req, res) => {
-    res.sendFile(path.join(__dirname, 'creeper-code.html'));
-});
+    if (gateConfig) app.use(createGate(gateConfig, { fetchAssessment, now }));
 
-app.get('/videos', (req, res) => {
-    res.redirect('/videos.html');
-});
+    const publicFiles = [
+        'creeper-code.html', 'download.html', 'videos.html', 'videos.css', 'videos.js', 'favicon.png', 'fly-away.mp3',
+    ];
+    const serve = (file, res) => res.sendFile(path.join(__dirname, file), { cacheControl: false });
+    for (const file of publicFiles) app.get('/' + file, (_req, res) => serve(file, res));
+    app.get('/', (_req, res) => serve('creeper-code.html', res));
+    app.get('/videos', (_req, res) => res.redirect('/videos.html'));
+    return app;
+}
 
-app.listen(port, () => {
-    console.log(`Server running on port ${port}`);
-});
+if (require.main === module) {
+    const port = process.env.PORT || 3000;
+    createApp().listen(port, () => console.log(`Server running on port ${port}`));
+}
+
+module.exports = { createApp };
